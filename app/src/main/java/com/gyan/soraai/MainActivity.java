@@ -6,7 +6,7 @@ import org.json.*;
 import java.io.*;import java.net.*;import java.nio.charset.StandardCharsets;import java.text.SimpleDateFormat;
 import java.util.*;import java.util.regex.*;
 public class MainActivity extends Activity{
- SharedPreferences sp;OrbView orb;TextView status,subtitle;LinearLayout chat;ScrollView chatScroll;EditText input;
+ SharedPreferences sp;OrbView orb;TextView status,subtitle,yourWorld;LinearLayout chat;ScrollView chatScroll;EditText input;
  TextToSpeech tts;SpeechRecognizer sr;boolean ttsReady=false,callMode=false,listening=false,torch=false;
  final Handler ui=new Handler(Looper.getMainLooper());
  int dp(int v){return (int)(v*getResources().getDisplayMetrics().density);}
@@ -14,43 +14,106 @@ public class MainActivity extends Activity{
  TextView tv(String s,int size,int color,boolean bold){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);if(bold)t.setTypeface(Typeface.DEFAULT_BOLD);return t;}
  Button btn(String s){Button b=new Button(this);b.setText(s);b.setTextColor(0xFFFFFFFF);b.setTextSize(13);b.setAllCaps(false);b.setBackground(glass(0xCC16213E,20,0x5522D3EE));b.setPadding(dp(14),dp(6),dp(14),dp(6));return b;}
  protected void onCreate(Bundle b){super.onCreate(b);sp=getSharedPreferences("sora",MODE_PRIVATE);
+  ScrollView page=new ScrollView(this);page.setFillViewport(true);
   LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);
-  GradientDrawable bg=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xFF05070F,0xFF0A1030,0xFF05070F});root.setBackground(bg);
-  root.setPadding(dp(16),dp(14),dp(16),dp(10));
+  GradientDrawable bg=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xFF02040A,0xFF071026,0xFF12082B,0xFF02040A});root.setBackground(bg);
+  root.setPadding(dp(14),dp(12),dp(14),dp(14));page.addView(root);
   LinearLayout head=new LinearLayout(this);head.setGravity(Gravity.CENTER_VERTICAL);
   LinearLayout titles=new LinearLayout(this);titles.setOrientation(LinearLayout.VERTICAL);
-  TextView logo=tv("S O R A",26,0xFFFFFFFF,true);logo.setLetterSpacing(0.25f);titles.addView(logo);
-  subtitle=tv("YOUR AI CHARACTER  •  VOICE • MEMORY • PRESENCE",10,0xFF67E8F9,true);titles.addView(subtitle);
+  TextView logo=tv("S O R A",27,0xFFFFFFFF,true);logo.setLetterSpacing(0.32f);titles.addView(logo);
+  subtitle=tv("YOUR AI CHARACTER",10,0xFF67E8F9,true);subtitle.setLetterSpacing(0.18f);titles.addView(subtitle);
   head.addView(titles,new LinearLayout.LayoutParams(0,-2,1));
-  Button set=btn("Settings");set.setOnClickListener(v->showSettings());head.addView(set);root.addView(head);
-  orb=new OrbView(this);LinearLayout.LayoutParams op=new LinearLayout.LayoutParams(-1,dp(300));op.topMargin=dp(2);root.addView(orb,op);
-  orb.setOnClickListener(v->startListening());
-  status=tv("Tap Sora or the mic and talk",13,0xFFCBD5E1,false);status.setGravity(Gravity.CENTER);root.addView(status);
+  Button set=btn("Setting");set.setOnClickListener(v->showSettings());head.addView(set);root.addView(head);
+  // ---- Character stage with wired nodes ----
+  FrameLayout stage=new FrameLayout(this);
+  ImageView hero=new ImageView(this);hero.setImageResource(R.drawable.sora_character);hero.setScaleType(ImageView.ScaleType.CENTER_CROP);
+  stage.addView(hero,new FrameLayout.LayoutParams(-1,-1));
+  orb=new OrbView(this);stage.addView(orb,new FrameLayout.LayoutParams(-1,-1));
+  stage.setOnClickListener(v->startListening());
+  String[][] nodes={{"Memory","◉"},{"Skills","✦"},{"Character","◎"},{"Setting","⚙"}};
+  int[] grav={Gravity.TOP|Gravity.START,Gravity.TOP|Gravity.END,Gravity.BOTTOM|Gravity.START,Gravity.BOTTOM|Gravity.END};
+  for(int i=0;i<4;i++){final String n=nodes[i][0];Button c=btn(nodes[i][1]+"  "+n);c.setTextSize(12);
+   c.setBackground(glass(0xD90A1633,18,0x8822D3EE));c.setTextColor(0xFFE0F7FF);
+   FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-2,-2);lp.gravity=grav[i];lp.setMargins(dp(8),dp(10),dp(8),dp(10));stage.addView(c,lp);
+   c.setOnClickListener(v->{if(n.equals("Memory"))showList("Memory","memory");else if(n.equals("Skills"))showSkills();
+    else if(n.equals("Character"))showCharacter();else showSettings();});}
+  LinearLayout.LayoutParams stp=new LinearLayout.LayoutParams(-1,dp(440));stp.topMargin=dp(8);root.addView(stage,stp);
+  status=tv("Tap Sora or the mic and talk",13,0xFFCBD5E1,false);status.setGravity(Gravity.CENTER);
+  status.setBackground(glass(0xB30A1633,16,0x3322D3EE));status.setPadding(dp(10),dp(7),dp(10),dp(7));
+  LinearLayout.LayoutParams slp=new LinearLayout.LayoutParams(-1,-2);slp.topMargin=dp(8);root.addView(status,slp);
+  // ---- Your World ----
+  LinearLayout world=panel("YOUR WORLD","Daily picks for you");
+  yourWorld=tv("Loading your world…",13,0xFFE2E8F0,false);yourWorld.setLineSpacing(0,1.25f);world.addView(yourWorld);
+  LinearLayout wrow=new LinearLayout(this);wrow.setPadding(0,dp(8),0,0);
+  Button brief=btn("Daily brief");brief.setOnClickListener(v->respond(dailyBrief(),true));wrow.addView(brief);
+  Button refr=btn("Refresh picks");LinearLayout.LayoutParams rlp=new LinearLayout.LayoutParams(-2,-2);rlp.leftMargin=dp(8);
+  refr.setOnClickListener(v->refreshYourWorld());wrow.addView(refr,rlp);world.addView(wrow);root.addView(world);
+  // ---- Visual Hub ----
+  LinearLayout hub=panel("VISUAL HUB","Tap a card, Sora does it");
   HorizontalScrollView hs=new HorizontalScrollView(this);hs.setHorizontalScrollBarEnabled(false);
-  LinearLayout chips=new LinearLayout(this);chips.setPadding(0,dp(8),0,dp(4));
-  String[] names={"Call mode","Daily brief","Memory","Notes","Commands","Personality"};
-  for(String n:names){Button c=btn(n);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,-2);lp.rightMargin=dp(8);chips.addView(c,lp);
-   c.setOnClickListener(v->{if(n.equals("Call mode"))toggleCall(c);else if(n.equals("Daily brief"))respond(dailyBrief(),true);
-    else if(n.equals("Memory"))showList("Memory","memory");else if(n.equals("Notes"))showList("Notes","notes");
-    else if(n.equals("Commands"))showCommands();else showPersonality();});}
-  hs.addView(chips);root.addView(hs);
+  LinearLayout cards=new LinearLayout(this);
+  String[][] hubItems={{"☀","Daily Brief","brief"},{"☁","Weather","weather"},{"▶","YouTube Music","music"},{"⌕","Web Search","search"},{"✎","Notes","notes"},{"◔","Reminders","reminders"}};
+  int[] hubCols={0xFF7C3AED,0xFF0891B2,0xFFDB2777,0xFF2563EB,0xFF059669,0xFFD97706};
+  for(int i=0;i<hubItems.length;i++){final String act=hubItems[i][2];
+   LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);card.setGravity(Gravity.CENTER);
+   card.setBackground(glass(0xCC0B1530,20,hubCols[i]));card.setPadding(dp(10),dp(14),dp(10),dp(14));
+   TextView ic=tv(hubItems[i][0],26,hubCols[i],true);ic.setGravity(Gravity.CENTER);card.addView(ic);
+   TextView lb=tv(hubItems[i][1],12,0xFFF1F5F9,true);lb.setGravity(Gravity.CENTER);card.addView(lb);
+   LinearLayout.LayoutParams clp=new LinearLayout.LayoutParams(dp(104),dp(96));clp.rightMargin=dp(10);cards.addView(card,clp);
+   card.setOnClickListener(v->{if(act.equals("brief"))respond(dailyBrief(),true);else if(act.equals("weather"))fetchWeather("");
+    else if(act.equals("music"))handle("lofi gaana chalao");else if(act.equals("search")){input.requestFocus();status.setText("Type or say: search karo …");}
+    else if(act.equals("notes"))showList("Notes","notes");else showList("Reminders","reminders");});}
+  hs.addView(cards);hub.addView(hs);root.addView(hub);
+  // ---- Voice chat panel ----
+  LinearLayout voice=panel("VOICE CHAT","Hindi • Hinglish • English");
+  LinearLayout vrow=new LinearLayout(this);
+  Button call=btn("Call mode");call.setOnClickListener(v->toggleCall(call));vrow.addView(call);
+  Button cmds=btn("Commands");LinearLayout.LayoutParams cl2=new LinearLayout.LayoutParams(-2,-2);cl2.leftMargin=dp(8);
+  cmds.setOnClickListener(v->showCommands());vrow.addView(cmds,cl2);
+  Button pers=btn("Personality");LinearLayout.LayoutParams pl2=new LinearLayout.LayoutParams(-2,-2);pl2.leftMargin=dp(8);
+  pers.setOnClickListener(v->showPersonality());vrow.addView(pers,pl2);voice.addView(vrow);
   chatScroll=new ScrollView(this);chat=new LinearLayout(this);chat.setOrientation(LinearLayout.VERTICAL);chat.setPadding(dp(2),dp(6),dp(2),dp(6));
-  chatScroll.addView(chat);root.addView(chatScroll,new LinearLayout.LayoutParams(-1,0,1));
+  chatScroll.addView(chat);voice.addView(chatScroll,new LinearLayout.LayoutParams(-1,dp(190)));
   LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);
   Button mic=btn("🎙");mic.setTextSize(18);mic.setOnClickListener(v->startListening());row.addView(mic);
-  input=new EditText(this);input.setHint("Talk to Sora…  (Hindi / Hinglish / English)");input.setHintTextColor(0xFF64748B);input.setTextColor(0xFFFFFFFF);
+  input=new EditText(this);input.setHint("Talk to Sora…");input.setHintTextColor(0xFF64748B);input.setTextColor(0xFFFFFFFF);
   input.setBackground(glass(0xCC111A33,24,0x4422D3EE));input.setPadding(dp(16),dp(10),dp(16),dp(10));input.setSingleLine(false);input.setMaxLines(3);
   LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(0,-2,1);ip.leftMargin=dp(8);ip.rightMargin=dp(8);row.addView(input,ip);
-  Button send=btn("Send");send.setBackground(glass(0xFF0891B2,24,0));send.setOnClickListener(v->{String s=input.getText().toString().trim();if(!s.isEmpty()){input.setText("");handle(s);}});row.addView(send);
-  root.addView(row);
-  setContentView(root);
+  Button send=btn("Send");send.setBackground(glass(0xFF7C3AED,24,0));send.setOnClickListener(v->{String q=input.getText().toString().trim();if(!q.isEmpty()){input.setText("");handle(q);}});row.addView(send);
+  voice.addView(row);root.addView(voice);
+  setContentView(page);
   initTts();initSr();
   if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)
    requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO,Manifest.permission.POST_NOTIFICATIONS},7);
   String un=sp.getString("userName","");
   addBubble(false,greeting()+(un.isEmpty()?" Main Sora hoon. Apna naam batao, main yaad rakhungi.":" "+un+", main yahin hoon."));
-  updateSubtitle();
+  updateSubtitle();refreshYourWorld();
  }
+ LinearLayout panel(String title,String sub){LinearLayout v=new LinearLayout(this);v.setOrientation(LinearLayout.VERTICAL);
+  v.setBackground(glass(0xB3081128,22,0x4422D3EE));v.setPadding(dp(14),dp(12),dp(14),dp(12));
+  LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(12);v.setLayoutParams(lp);
+  TextView t=tv(title,13,0xFF67E8F9,true);t.setLetterSpacing(0.22f);v.addView(t);
+  TextView s2=tv(sub,11,0xFF94A3B8,false);s2.setPadding(0,dp(2),0,dp(8));v.addView(s2);return v;}
+ void refreshYourWorld(){StringBuilder sb=new StringBuilder();
+  sb.append(new SimpleDateFormat("EEEE, d MMMM",Locale.US).format(new Date())).append("  •  ").append(greeting()).append("\n");
+  String mem=sp.getString("memory","");sb.append(mem.isEmpty()?"Memory: abhi khaali hai — bolo “yaad rakho …”":"From your memory: "+mem.split("\n")[mem.split("\n").length-1]).append("\n");
+  String rem=sp.getString("reminders","");sb.append(rem.isEmpty()?"No reminders set.":"Next reminder: "+rem.split("\n")[rem.split("\n").length-1]).append("\n");
+  sb.append("Today's picks: loading headlines…");yourWorld.setText(sb.toString());
+  new Thread(()->{try{HttpURLConnection c=(HttpURLConnection)new URL("https://feeds.bbci.co.uk/hindi/rss.xml").openConnection();
+    c.setConnectTimeout(8000);c.setReadTimeout(8000);c.setRequestProperty("User-Agent","SoraAI");
+    BufferedReader r=new BufferedReader(new InputStreamReader(c.getInputStream(),StandardCharsets.UTF_8));
+    StringBuilder xml=new StringBuilder();String l;while((l=r.readLine())!=null&&xml.length()<200000)xml.append(l);r.close();
+    Matcher m=Pattern.compile("<item>.*?<title>(?:<!\\[CDATA\\[)?(.*?)(?:\\]\\]>)?</title>",Pattern.DOTALL).matcher(xml.toString());
+    StringBuilder picks=new StringBuilder();int n=0;
+    while(m.find()&&n<3){picks.append("\n• ").append(m.group(1).trim());n++;}
+    String base=sb.toString().replace("Today's picks: loading headlines…","Today's picks (BBC Hindi):");
+    final int nn=n;ui.post(()->yourWorld.setText(nn==0?base+"\n• Headlines abhi nahi mili.":base+picks.toString()));
+   }catch(Exception e){ui.post(()->yourWorld.setText(sb.toString().replace("loading headlines…","internet nahi mila, headlines NOT LOADED.")));}}).start();}
+ void showSkills(){String msg="● Voice chat — Hindi / Hinglish / English\n● Memory — yaad rakho, naam, pasand\n● Call mode — hands-free baat\n● Open apps — WhatsApp, YouTube, koi bhi app\n● YouTube / music search-play\n● Web search\n● Weather, time, date, battery, storage\n● Notes & reminders with notification\n● Torch & volume control\n● Your World — daily picks from memory + headlines\n● Visual Hub — one-tap cards\n\n"+(hasKey()?"● AI brain: Connected (your Gemini key)":"○ AI brain: NOT CONFIGURED — Setting mein apni Gemini key daalo");
+  new AlertDialog.Builder(this).setTitle("Sora Skills").setMessage(msg).setPositiveButton("OK",null).show();}
+ void showCharacter(){String[] opts={"Personality: "+sp.getString("personality","Assistant"),"Voice & language (Setting)","Daily brief","What Sora can do"};
+  new AlertDialog.Builder(this).setTitle("Character — Sora").setItems(opts,(d,w)->{
+   if(w==0)showPersonality();else if(w==1)showSettings();else if(w==2)respond(dailyBrief(),true);else showCommands();}).show();}
  void updateSubtitle(){subtitle.setText((sp.getString("personality","Assistant")+"  •  "+(hasKey()?"AI CONNECTED":"LOCAL COMMANDS • AI NOT CONFIGURED")).toUpperCase(Locale.US));}
  String greeting(){int h=Calendar.getInstance().get(Calendar.HOUR_OF_DAY);return h<12?"Good morning Boss.":h<17?"Good afternoon Boss.":"Good evening Boss.";}
  boolean hasKey(){return !Crypto.dec(sp.getString("apiKeyEnc","")).isEmpty();}
