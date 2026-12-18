@@ -36,7 +36,7 @@ public class OrbView extends View{
   p.setStyle(Paint.Style.FILL);Path body=new Path();float sy=cy+R*0.78f+bob;
   body.moveTo(cx-R*0.62f,sy);body.cubicTo(cx-R*0.55f,cy+R*0.18f+bob,cx-R*0.28f,cy+R*0.02f+bob,cx,cy+R*0.02f+bob);
   body.cubicTo(cx+R*0.28f,cy+R*0.02f+bob,cx+R*0.55f,cy+R*0.18f+bob,cx+R*0.62f,sy);body.close();
-  LinearGradient bg=new LinearGradient(cx,cy,cx,sy,new int[]{(col&0xFFFFFF)|0x99000000,0xFF0B1226},Shader.TileMode.CLAMP);p.setShader(bg);cv.drawPath(body,p);p.setShader(null);
+  LinearGradient bg=new LinearGradient(cx,cy,cx,sy,new int[]{(col&0xFFFFFF)|0x99000000,0xFF0B1226},null,Shader.TileMode.CLAMP);p.setShader(bg);cv.drawPath(body,p);p.setShader(null);
   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.6f);p.setColor((col&0xFFFFFF)|0xAA000000);cv.drawPath(body,p);
   // chest core
   float core=R*0.11f*(1+0.18f*(float)Math.sin(t*3.4f));p.setStyle(Paint.Style.FILL);p.setColor(0xFFFFFFFF);cv.drawCircle(cx,cy+R*0.34f+bob,core*0.45f,p);
