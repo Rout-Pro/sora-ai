@@ -23,10 +23,10 @@ public class OrbView extends View{
   p.setStrokeWidth(2f);for(int i=0;i<48;i++){double a=i*Math.PI/24+t*0.15;float r1=R+16,r2=R+(i%4==0?28:22);p.setColor((col&0xFFFFFF)|0x66000000);cv.drawLine(cx+(float)Math.cos(a)*r1,cy+(float)Math.sin(a)*r1,cx+(float)Math.cos(a)*r2,cy+(float)Math.sin(a)*r2,p);}
   // wired nodes to the four corner chips
   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.4f);
-  float[][] pts={{70,54},{w-70,54},{70,h-54},{w-70,h-54}};
-  for(int i=0;i<4;i++){p.setColor((col&0xFFFFFF)|0x77000000);
+  float[][] pts={{6,h*0.22f},{6,h*0.42f},{6,h*0.62f},{6,h*0.82f}};
+  int[] wc={0xFF22D3EE,0xFF4ADE80,0xFFF87171,0xFFCBD5E1};for(int i=0;i<4;i++){p.setColor((wc[i]&0xFFFFFF)|0xCC000000);
    Path wire=new Path();wire.moveTo(cx,cy);wire.quadTo((cx+pts[i][0])/2,pts[i][1],pts[i][0],pts[i][1]);cv.drawPath(wire,p);
-   p.setStyle(Paint.Style.FILL);p.setColor(col);cv.drawCircle(pts[i][0],pts[i][1],4.5f,p);
+   p.setStyle(Paint.Style.FILL);p.setColor(wc[i]);cv.drawCircle(pts[i][0],pts[i][1],4.5f,p);
    p.setStyle(Paint.Style.STROKE);p.setColor(0xFFFFFFFF);cv.drawCircle(pts[i][0],pts[i][1],8f,p);}
   // soft core glow behind character
   float core=R*0.16f*(1+0.18f*(float)Math.sin(t*3.4f));p.setStyle(Paint.Style.FILL);
