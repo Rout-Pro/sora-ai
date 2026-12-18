@@ -30,7 +30,7 @@ jobs:
         run: gradle assembleRelease --stacktrace
       - uses: actions/upload-artifact@v4
         with:
-          name: SoraAI-v1.0.0-apk
+          name: SoraAI-v2.0.0-apk
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
       - name: Publish to store release
