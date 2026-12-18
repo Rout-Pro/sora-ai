@@ -6,7 +6,7 @@ import org.json.*;
 import java.io.*;import java.net.*;import java.nio.charset.StandardCharsets;import java.text.SimpleDateFormat;
 import java.util.*;import java.util.regex.*;
 public class MainActivity extends Activity{
- SharedPreferences sp;OrbView orb;TextView status,subtitle,yourWorld;LinearLayout chat;ScrollView chatScroll;EditText input;
+ SharedPreferences sp;OrbView orb;TextView status,subtitle,yourWorld,callStatus,callTimer;Dialog callDialog;long callStart;boolean muted=false;LinearLayout chat;ScrollView chatScroll;EditText input;
  TextToSpeech tts;SpeechRecognizer sr;boolean ttsReady=false,callMode=false,listening=false,torch=false;
  final Handler ui=new Handler(Looper.getMainLooper());
  int dp(int v){return (int)(v*getResources().getDisplayMetrics().density);}
@@ -24,25 +24,34 @@ public class MainActivity extends Activity{
   subtitle=tv("YOUR AI CHARACTER",10,0xFF67E8F9,true);subtitle.setLetterSpacing(0.18f);titles.addView(subtitle);
   head.addView(titles,new LinearLayout.LayoutParams(0,-2,1));
   Button set=btn("Setting");set.setOnClickListener(v->showSettings());head.addView(set);root.addView(head);
-  // ---- Character stage with wired nodes ----
+  // ---- Character stage: wired nodes left, character right ----
+  LinearLayout stageRow=new LinearLayout(this);stageRow.setOrientation(LinearLayout.HORIZONTAL);
+  LinearLayout nodeCol=new LinearLayout(this);nodeCol.setOrientation(LinearLayout.VERTICAL);nodeCol.setGravity(Gravity.CENTER);
+  String[][] nodes={{"MEMORY","◉","memory"},{"SKILLS","✦","skills"},{"CHARACTER","◎","character"},{"SETTING","⚙","setting"}};
+  int[] nodeCols={0xFF22D3EE,0xFF4ADE80,0xFFF87171,0xFFCBD5E1};
+  for(int i=0;i<4;i++){final String act=nodes[i][2];
+   Button c=btn(nodes[i][1]+"  "+nodes[i][0]);c.setTextSize(12);c.setTextColor(0xFFFFFFFF);
+   c.setBackground(glass(0xE6081428,10,nodeCols[i]));c.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+   LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(52));lp.topMargin=dp(10);lp.bottomMargin=dp(10);nodeCol.addView(c,lp);
+   c.setOnClickListener(v->{if(act.equals("memory"))showList("Memory","memory");else if(act.equals("skills"))showSkills();
+    else if(act.equals("character"))showCharacter();else showSettings();});}
+  stageRow.addView(nodeCol,new LinearLayout.LayoutParams(0,-1,0.42f));
   FrameLayout stage=new FrameLayout(this);
   ImageView hero=new ImageView(this);hero.setImageResource(R.drawable.sora_character);hero.setScaleType(ImageView.ScaleType.CENTER_CROP);
   stage.addView(hero,new FrameLayout.LayoutParams(-1,-1));
   orb=new OrbView(this);stage.addView(orb,new FrameLayout.LayoutParams(-1,-1));
+  TextView chan=tv("●●●  Opening the voice channel…",11,0xFFE2E8F0,false);chan.setGravity(Gravity.CENTER);
+  chan.setBackground(glass(0xCC050A18,20,0x5522D3EE));chan.setPadding(dp(12),dp(7),dp(12),dp(7));
+  FrameLayout.LayoutParams chlp=new FrameLayout.LayoutParams(-2,-2);chlp.gravity=Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL;chlp.bottomMargin=dp(12);stage.addView(chan,chlp);
   stage.setOnClickListener(v->startListening());
-  String[][] nodes={{"Memory","◉"},{"Skills","✦"},{"Character","◎"},{"Setting","⚙"}};
-  int[] grav={Gravity.TOP|Gravity.START,Gravity.TOP|Gravity.END,Gravity.BOTTOM|Gravity.START,Gravity.BOTTOM|Gravity.END};
-  for(int i=0;i<4;i++){final String n=nodes[i][0];Button c=btn(nodes[i][1]+"  "+n);c.setTextSize(12);
-   c.setBackground(glass(0xD90A1633,18,0x8822D3EE));c.setTextColor(0xFFE0F7FF);
-   FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-2,-2);lp.gravity=grav[i];lp.setMargins(dp(8),dp(10),dp(8),dp(10));stage.addView(c,lp);
-   c.setOnClickListener(v->{if(n.equals("Memory"))showList("Memory","memory");else if(n.equals("Skills"))showSkills();
-    else if(n.equals("Character"))showCharacter();else showSettings();});}
-  LinearLayout.LayoutParams stp=new LinearLayout.LayoutParams(-1,dp(440));stp.topMargin=dp(8);root.addView(stage,stp);
+  LinearLayout.LayoutParams stg=new LinearLayout.LayoutParams(0,-1,0.58f);stg.leftMargin=dp(6);stageRow.addView(stage,stg);
+  LinearLayout.LayoutParams stp=new LinearLayout.LayoutParams(-1,dp(440));stp.topMargin=dp(8);root.addView(stageRow,stp);
   status=tv("Tap Sora or the mic and talk",13,0xFFCBD5E1,false);status.setGravity(Gravity.CENTER);
   status.setBackground(glass(0xB30A1633,16,0x3322D3EE));status.setPadding(dp(10),dp(7),dp(10),dp(7));
   LinearLayout.LayoutParams slp=new LinearLayout.LayoutParams(-1,-2);slp.topMargin=dp(8);root.addView(status,slp);
   // ---- Your World ----
-  LinearLayout world=panel("YOUR WORLD","Daily picks for you");
+  LinearLayout world=panel("YOUR WORLD","Picked from your memories, found on the web today");
+  TextView three=tv("Three things for you today",17,0xFFFFFFFF,true);three.setPadding(0,0,0,dp(6));world.addView(three);
   yourWorld=tv("Loading your world…",13,0xFFE2E8F0,false);yourWorld.setLineSpacing(0,1.25f);world.addView(yourWorld);
   LinearLayout wrow=new LinearLayout(this);wrow.setPadding(0,dp(8),0,0);
   Button brief=btn("Daily brief");brief.setOnClickListener(v->respond(dailyBrief(),true));wrow.addView(brief);
@@ -63,9 +72,18 @@ public class MainActivity extends Activity{
    card.setOnClickListener(v->{if(act.equals("brief"))respond(dailyBrief(),true);else if(act.equals("weather"))fetchWeather("");
     else if(act.equals("music"))handle("lofi gaana chalao");else if(act.equals("search")){input.requestFocus();status.setText("Type or say: search karo …");}
     else if(act.equals("notes"))showList("Notes","notes");else showList("Reminders","reminders");});}
-  hs.addView(cards);hub.addView(hs);root.addView(hub);
+  hs.addView(cards);hub.addView(hs);
+  TextView want=tv("What do you want to see?",16,0xFFFFFFFF,true);want.setPadding(0,dp(12),0,dp(2));hub.addView(want);
+  hub.addView(tv("Ask out loud. Sora searches and shows it here.",12,0xFF94A3B8,false));
+  String[] prompts={"Draw a SpaceX Starship blueprint","Show how a black hole bends light","Look inside a fusion reactor","Plan a crewed mission to Mars"};
+  for(int i=0;i<prompts.length;i++){final String q=prompts[i];
+   TextView pr=tv("0"+(i+1)+"   "+q,13,0xFFE2E8F0,false);pr.setPadding(dp(6),dp(10),dp(6),dp(10));
+   pr.setBackground(glass(0x66081128,10,0x2222D3EE));
+   LinearLayout.LayoutParams prlp=new LinearLayout.LayoutParams(-1,-2);prlp.topMargin=dp(6);hub.addView(pr,prlp);
+   pr.setOnClickListener(v->handle("search karo "+q));}
+  root.addView(hub);
   // ---- Voice chat panel ----
-  LinearLayout voice=panel("VOICE CHAT","Hindi • Hinglish • English");
+  LinearLayout voice=panel("VOICE  |  NOTES","SYSTEM READY • Hindi • Hinglish • English");
   LinearLayout vrow=new LinearLayout(this);
   Button call=btn("Call mode");call.setOnClickListener(v->toggleCall(call));vrow.addView(call);
   Button cmds=btn("Commands");LinearLayout.LayoutParams cl2=new LinearLayout.LayoutParams(-2,-2);cl2.leftMargin=dp(8);
@@ -155,8 +173,40 @@ public class MainActivity extends Activity{
  protected void onActivityResult(int req,int res,Intent d){super.onActivityResult(req,res,d);
   if(req==9&&res==RESULT_OK&&d!=null){ArrayList<String> a=d.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);if(a!=null&&!a.isEmpty())handle(a.get(0));}}
  void toggleCall(Button c){callMode=!callMode;c.setText(callMode?"Call mode ON":"Call mode");c.setBackground(glass(callMode?0xFF059669:0xCC16213E,20,0x5522D3EE));
-  if(callMode){respond("Call mode on hai Boss. Bolo, main sun rahi hoon. Band karne ke liye phir Call mode dabao.",true);}
-  else{if(tts!=null)tts.stop();if(sr!=null)sr.cancel();orb.setState(OrbView.IDLE);status.setText("Call mode off");}}
+  if(callMode){showCallScreen();respond("Call mode on hai Boss. Bolo, main sun rahi hoon.",true);}
+  else{if(tts!=null)tts.stop();if(sr!=null)sr.cancel();orb.setState(OrbView.IDLE);status.setText("Call mode off");if(callDialog!=null)callDialog.dismiss();}}
+ void showCallScreen(){callStart=System.currentTimeMillis();muted=false;
+  callDialog=new Dialog(this,android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+  LinearLayout v=new LinearLayout(this);v.setOrientation(LinearLayout.VERTICAL);v.setGravity(Gravity.CENTER_HORIZONTAL);
+  v.setBackgroundColor(0xFF04070D);v.setPadding(dp(24),dp(28),dp(24),dp(24));
+  LinearLayout top=new LinearLayout(this);
+  TextView link=tv("●  SORA LINK",12,0xFF67E8F9,true);link.setLetterSpacing(0.25f);top.addView(link,new LinearLayout.LayoutParams(0,-2,1));
+  callTimer=tv("00:00",16,0xFFFFFFFF,false);top.addView(callTimer);v.addView(top,new LinearLayout.LayoutParams(-1,-2));
+  TextView sub=tv("Sora — Android",15,0xFFE2E8F0,false);sub.setPadding(0,dp(4),0,dp(10));v.addView(sub,new LinearLayout.LayoutParams(-1,-2));
+  ImageView img=new ImageView(this);img.setImageResource(R.drawable.sora_character);img.setScaleType(ImageView.ScaleType.CENTER_CROP);
+  v.addView(img,new LinearLayout.LayoutParams(dp(300),dp(300)));
+  TextView name=tv("S O R A",34,0xFFFFFFFF,true);name.setGravity(Gravity.CENTER);name.setPadding(0,dp(18),0,dp(4));v.addView(name);
+  callStatus=tv("●  Listening",16,0xFFCBD5E1,false);callStatus.setGravity(Gravity.CENTER);v.addView(callStatus);
+  TextView wave=tv("· · · · · · · · · · · · · · ·",14,0xFF22D3EE,false);wave.setGravity(Gravity.CENTER);wave.setPadding(0,dp(14),0,dp(20));v.addView(wave);
+  Button spk=btn("🔊  Speaker");spk.setBackground(glass(0xFF0B1220,26,0xFF94A3B8));v.addView(spk);
+  TextView keep=tv("Keep this screen open during the call.",12,0xFF94A3B8,false);keep.setGravity(Gravity.CENTER);keep.setPadding(0,dp(12),0,dp(18));v.addView(keep);
+  LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER);
+  Button mute=btn("🎙\nMute");mute.setBackground(glass(0xFF1A2233,40,0xFF475569));
+  mute.setOnClickListener(x->{muted=!muted;mute.setText(muted?"🔇\nMuted":"🎙\nMute");callStatus.setText(muted?"●  Muted":"●  Listening");
+   if(muted&&sr!=null)sr.cancel();else if(!muted)startListening();});
+  row.addView(mute,new LinearLayout.LayoutParams(dp(92),dp(92)));
+  Button pocket=btn("🔒\nPocket");pocket.setBackground(glass(0xFF1A2233,40,0xFF475569));
+  LinearLayout.LayoutParams pk=new LinearLayout.LayoutParams(dp(92),dp(92));pk.leftMargin=dp(18);pk.rightMargin=dp(18);
+  pocket.setOnClickListener(x->{getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+   Toast.makeText(this,"Pocket mode: screen stays on, Sora keeps listening",Toast.LENGTH_LONG).show();});
+  row.addView(pocket,pk);
+  Button end=btn("📞\nEnd");end.setBackground(glass(0xFFFF3B4E,40,0));
+  end.setOnClickListener(x->{callMode=false;if(tts!=null)tts.stop();if(sr!=null)sr.cancel();orb.setState(OrbView.IDLE);status.setText("Call ended");callDialog.dismiss();});
+  row.addView(end,new LinearLayout.LayoutParams(dp(92),dp(92)));v.addView(row);
+  callDialog.setContentView(v);callDialog.setCancelable(false);callDialog.show();
+  ui.post(new Runnable(){public void run(){if(callDialog!=null&&callDialog.isShowing()&&callMode){
+   long sec=(System.currentTimeMillis()-callStart)/1000;callTimer.setText(String.format(Locale.US,"%02d:%02d",sec/60,sec%60));
+   ui.postDelayed(this,1000);}}});}
  String low(String s){return s.toLowerCase(Locale.US).trim();}
  void handle(String raw){addBubble(true,raw);orb.setState(OrbView.THINKING);status.setText("Thinking…");
   String s=low(raw);
